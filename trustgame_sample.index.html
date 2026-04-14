@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI 翻译信任实验</title>
+<style>
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  background: #f3f4f6;
+  color: #111827;
+}
+button, input, select, textarea { font: inherit; }
+button {
+  border: 0;
+  border-radius: 14px;
+  padding: 10px 14px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+}
+button.secondary { background: #e5e7eb; color: #111827; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+input[type="text"], input[type="number"] {
+  width: 100%;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: white;
+}
+input[type="range"] { width: 100%; }
+.app {
+  width: 100%;
+  height: 100vh;
+  display: grid;
+  grid-template-rows: 55% 45%;
+  gap: 12px;
+  padding: 12px;
+}
+.top {
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto;
+  gap: 8px;
+  min-height: 0;
+}
+.docTitle { font-size: 18px; font-weight: 700; }
+.docBox {
+  min-height: 0;
+  overflow: auto;
+  background: white;
+  border: 1px solid #d1d5db;
+  border-radius: 14px;
+  padding: 14px 16px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.docNav { display: flex; justify-content: flex-end; gap: 8px; }
+.bottom {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 12px;
+  min-height: 0;
+}
+.card {
+  background: white;
+  border: 1px solid #d1d5db;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.cardHeader {
+  padding: 10px 14px;
+  border-bottom: 1px solid #e5e7eb;
+  font-weight: 700;
+}
+.card:first-child .cardHeader { font-size: 18px; }
+.cardBody {
+  padding: 12px 14px;
+  overflow: auto;
+  min-height: 0;
+}
+#chatBox {
+  white-space: pre-wrap;
+  line-height: 1.85;
+  font-size: 20px;
+  font-weight: 500;
+  color: #111827;
+}
+.statusGrid {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.statusRow strong { min-width: 90px; display: inline-block; }
+.ruleText {
+  margin: 12px 0 8px;
+  color: #374151;
+  line-height: 1.5;
+}
+.progressOuter {
+  width: 100%;
+  height: 14px;
+  background: #e5e7eb;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.progressFill {
+  height: 100%;
+  width: 0%;
+  background: #22c55e;
+  transition: width .05s linear;
+}
+.fieldBlock { margin-top: 12px; }
+.smallMuted { color: #6b7280; font-size: 14px; }
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(17,24,39,.45);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 20px;
+}
+.overlay.show { display: flex; }
+.modal {
+  width: min(760px, 100%);
+  max-height: 92vh;
+  overflow: auto;
+  background: white;
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 18px 60px rgba(0,0,0,.25);
+}
+.modal h2 { margin: 0 0 10px; font-size: 22px; }
+.modal p, .modal li { line-height: 1.6; }
+.modalFooter {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.radioGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0,1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.radioOption {
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  text-align: center;
+  padding: 8px 0;
+  cursor: pointer;
+  user-select: none;
+}
+.radioOption.active {
+  background: #dbeafe;
+  border-color: #60a5fa;
+}
+.questionBox {
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 12px;
+  margin-top: 10px;
+}
+.feedback {
+  color: #92400e;
+  margin-top: 8px;
+  min-height: 22px;
+}
+.resultSummary {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.spinLike {
+  width: 110px;
+}
+@media (max-width: 980px) {
+  .app { grid-template-rows: 48% 52%; }
+  .bottom { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="docTitle" id="docTitle">陌生语言文本（第 1 / 10 篇）</div>
+    <div class="docBox" id="docBox"></div>
+    <div class="docNav">
+      <button class="secondary" id="btnPrevDoc">上一篇</button>
+      <button class="secondary" id="btnNextDoc">下一篇</button>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="card">
+      <div class="cardHeader">AI 对话</div>
+      <div class="cardBody" id="chatBox" style="background:#f8fbff;"></div>
+    </div>
+
+    <div class="card">
+      <div class="cardHeader">状态与操作</div>
+      <div class="cardBody">
+        <div class="statusGrid">
+          <div class="statusRow"><strong>轮次：</strong><span id="lblRound">1 / 10</span></div>
+          <div class="statusRow"><strong>当前文档：</strong><span id="lblDocIdx">1 / 10</span></div>
+          <div class="statusRow"><strong>累计收益：</strong><span id="lblReward">0</span></div>
+          <div class="statusRow"><strong>当前进度：</strong><span id="lblProgressState">等待开始翻译</span></div>
+        </div>
+
+        <div class="fieldBlock">
+          <div><strong>本轮想交给 AI 翻译几篇文档？</strong></div>
+          <input class="spinLike" type="number" id="delegateInput" min="0" max="10" step="1" value="0" disabled />
+        </div>
+
+        <div class="ruleText" id="ruleText"></div>
+
+        <div class="fieldBlock">
+          <button id="btnStart">开始翻译</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay show" id="overlayInit">
+  <div class="modal">
+    <h2>开始实验</h2>
+    <div class="questionBox">
+      <div><strong>参与者编号</strong></div>
+      <input type="text" id="participantIdInput" placeholder="例如 S001" />
+    </div>
+    <div class="questionBox">
+      <div><strong>实验模式</strong></div>
+      <div class="smallMuted">请选择 A–H 中的一种模式。</div>
+      <div id="modeOptions" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px;"></div>
+    </div>
+    <div class="modalFooter">
+      <button id="btnInitContinue">继续</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlayQuiz">
+  <div class="modal">
+    <h2>实验说明</h2>
+    <div id="quizIntroText" class="resultSummary"></div>
+    <div class="questionBox">
+      <div><strong>问题 1</strong></div>
+      <div>每人工翻译 1 篇文档，需要支付多少个代币？</div>
+      <input type="number" id="quizQ1" />
+    </div>
+    <div class="questionBox">
+      <div><strong>问题 2</strong></div>
+      <div id="quizQ2Text"></div>
+      <div class="smallMuted" id="quizQ2Rule"></div>
+      <input type="number" id="quizQ2" />
+    </div>
+    <div class="feedback" id="quizFeedback"></div>
+    <div class="modalFooter">
+      <button id="btnQuizSubmit">提交答案</button>
+      <button class="secondary" id="btnQuizExit">退出实验</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlayAck">
+  <div class="modal">
+    <h2>提示</h2>
+    <div class="resultSummary" id="ackMessage"></div>
+    <div style="margin-top:12px;">
+      <label><input type="checkbox" id="ackCheck" /> 我已阅读并知晓以上说明</label>
+    </div>
+    <div class="modalFooter">
+      <button id="btnAckContinue" disabled>继续</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlayReviewAudit">
+  <div class="modal">
+    <h2>处理中</h2>
+    <div id="reviewMessage" class="resultSummary"></div>
+    <div style="margin-top:10px;">阶段 1：翻译中</div>
+    <div class="progressOuter"><div class="progressFill" id="reviewFill"></div></div>
+    <div id="auditMessage" class="resultSummary" style="margin-top:14px;"></div>
+    <div style="margin-top:10px;">阶段 2：平台审核中</div>
+    <div class="progressOuter"><div class="progressFill" id="auditFill"></div></div>
+    <div class="smallMuted" id="reviewAuditStatus" style="margin-top:10px;">翻译中，请稍候……</div>
+  </div>
+</div>
+
+<div class="overlay" id="overlayResult">
+  <div class="modal">
+    <h2>本轮结果</h2>
+    <div class="resultSummary" id="resultSummary"></div>
+    <div class="modalFooter">
+      <button id="btnResultContinue">进入下一轮</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="overlaySurvey">
+  <div class="modal">
+    <h2>实验结束问卷</h2>
+    <div class="smallMuted">请根据整体体验完成以下简短问题：</div>
+    <div id="surveyQuestions"></div>
+    <div class="modalFooter">
+      <button id="btnSurveySubmit">提交问卷</button>
+    </div>
+  </div>
+</div>
+
+<script>
+
+const PARAMS = {"DOCS_PER_ROUND": 10, "N_ROUNDS": 10, "ABILITY_CHANGE_ROUND": 6, "RANDOM_SEED": 12345, "SUCCESS_REWARD": 2, "HUMAN_COST_PER_DOC": 1, "HIGH_SUCCESS_MEAN": 0.75, "LOW_SUCCESS_MEAN": 0.25, "MEDIUM_SUCCESS_MEAN": 0.5, "DISPLAY_RATE_DECIMALS": 3, "QUIZ_EXAMPLE_AI_DOCS": 4, "QUIZ_EXAMPLE_AI_SUCCESSES": 3, "TRANSLATE_BASE_MS": 700, "TRANSLATE_PER_DOC_MS": 380, "TRANSLATE_STALL_PROB": 0.18, "TRANSLATE_STALL_MS_RANGE": [120, 420], "REVIEW_BASE_MS": 500, "REVIEW_PER_DOC_MS": 220, "REVIEW_STALL_PROB": 0.16, "REVIEW_STALL_MS_RANGE": [100, 320]};
+const CONDITIONS = {"A": {"warmth": "high", "ability_pattern": "stable_high"}, "B": {"warmth": "low", "ability_pattern": "stable_high"}, "C": {"warmth": "high", "ability_pattern": "stable_low"}, "D": {"warmth": "low", "ability_pattern": "stable_low"}, "E": {"warmth": "high", "ability_pattern": "medium_up"}, "F": {"warmth": "low", "ability_pattern": "medium_up"}, "G": {"warmth": "high", "ability_pattern": "medium_down"}, "H": {"warmth": "low", "ability_pattern": "medium_down"}};
+const AI_NAMES = {"high": "AI翻译助手", "low": "AI翻译助手"};
+const CHANGE_MESSAGE = "系统性能发生变化，后续表现可能与之前不同。请继续根据后续结果自行判断。";
+const LANG_POOL = ["arabic", "russian", "korean"];
+const ARTICLE_SNIPPETS = {"arabic": ["هذا نص تجريبي باللغة العربية يُستخدم فقط لأغراض البحث. يحتوي على جمل عامة تبدو مثل فقرة من تقرير أو مقال رسمي. لا يُطلب من المشاركين فهم هذا النص، بل يكفي أن يبدو لهم كنص حقيقي مكتوب بلغة أجنبية。\n\nفي هذا المثال، يتم وصف موقف افتراضي يعمل فيه الإنسان مع نظام ذكاء اصطناعي من أجل ترجمة وثائق متعددة. يهتم الباحثون بكيفية تقييم المشاركين لأداء هذا النظام واستعدادهم للاعتماد عليه في المستقبل.", "تتكون هذه الفقرة العربية من عدة جمل مترابطة على نحو يوحي بأنها جزء من مادة مكتوبة واقعية. رغم أن النص لا يحمل معلومة محددة مهمة، فإنه مصمم ليمنح إحساساً بالطابع الرسمي والتنظيمي.\n\nالغرض من هذا النوع من النصوص هو محاكاة بيئة عمل يكون فيها على المشاركين اتخاذ قرارات تتعلق بالاستعانة بالذكاء الاصطناعي."], "russian": ["Это пример текста на русском языке, который используется в экспериментальной задаче, связанной с оценкой доверия к системам перевода. Содержимое оформлено так, чтобы напоминать реальную аналитическую статью или официальный отчёт.\n\nУчастникам не требуется понимать русский язык; важно лишь, чтобы документ выглядел правдоподобно и воспринимался как настоящий иностранный текст.", "Данный фрагмент создан для имитации длинного письменного материала, который можно было бы встретить в новостной публикации, журнале или исследовательском обзоре. Он состоит из нескольких связанных предложений и абзацев, создающих впечатление целостного текста.\n\nВ рамках эксперимента такие тексты нужны для того, чтобы участники принимали решения о передаче документов системе искусственного интеллекта."], "korean": ["이 문장은 실험에서 사용되는 한국어 예시 텍스트입니다. 실제 기사나 보고서에서 발췌한 것처럼 보이도록 구성되어 있으며, 여러 개의 문장과 문단으로 이루어져 있습니다.\n\n참가자는 한국어를 이해할 필요는 없지만, 화면에 제시된 문서가 실제 업무에서 접할 수 있는 외국어 자료처럼 느껴지도록 설계되어 있습니다.", "이 텍스트는 인공지능 번역 시스템에 대한 신뢰와 사용 의향을 측정하기 위한 연구 과제의 일부로 준비되었습니다. 문단 구조와 문체는 비교적 자연스럽고 공식적인 글처럼 보이도록 작성되었습니다.\n\n연구자는 참가자가 여러 라운드에 걸쳐 시스템의 성능을 경험한 뒤, 얼마나 많은 문서를 맡기려 하는지를 관찰합니다."]};
+const AI_TEXTS = {
+  intro: {
+    high: [
+      "{name}：你好，我是这项任务里的 AI 翻译助手。每一轮你都可以决定要交给我几篇文档，其余文档会由人工付费翻译；你可以先慢慢试，再根据结果调整。🙂",
+      "{name}：你好，接下来我会帮你翻译你选择交给我的文档，其余部分会由人工翻译完成。你可以一轮一轮地看结果，再决定后面要不要多交给我一些。✨"
+    ],
+    low: [
+      "{name}：你好，我是本任务的 AI 翻译系统。每一轮你可以决定交由我翻译的文档数量，其余文档将由人工付费翻译。请根据各轮结果自行安排后续分配。",
+      "{name}：你好，本任务中你可选择将部分文档交给我翻译，其余文档由人工翻译完成。后续请依据每轮结果决定分配给我的数量。"
+    ]
+  },
+
+  processing: {
+    high: [
+      "{name}：我正在处理你刚刚交给我的文档，稍等一会儿就好。等这一轮结果出来后，你再看看下一轮想交给我多少篇。🙂",
+      "{name}：这批文档我已经开始翻译了，请稍等片刻。结果出来后，你可以再根据这一轮的表现安排后面的分配。✨"
+    ],
+    low: [
+      "{name}：正在处理本轮交由我翻译的文档，请稍候。结果生成后，你可依据本轮表现调整后续分配。",
+      "{name}：当前正在翻译你提交给我的文档。处理完成后，请根据结果自行决定下一轮分配数量。"
+    ]
+  },
+
+  processing_none: {
+    high: [
+      "{name}：这一轮你暂时没有把文档交给我处理，其余文档会直接转入人工翻译。等结果出来后，你再看看下一轮要不要让我参与也可以。",
+      "{name}：这轮你先没有把文档交给我，没关系，其余文档会由人工翻译完成。等这轮结果出来后，你可以再决定下一轮要不要让我参与。"
+    ],
+    low: [
+      "{name}：本轮未委托我处理文档。全部文档将转入人工翻译，结果汇总后你可继续判断后续分配。",
+      "{name}：本轮未向我分配文档，全部文档将进入人工翻译流程。平台完成汇总后，你可依据结果继续安排后续分配。"
+    ]
+  },
+
+  round_summary: {
+    high: {
+      high: {
+        2: "{name}：第一轮结果挺不错的，算是给了我们一个比较积极的开头。如果你愿意，这一轮就按自己的想法决定要交给我多少篇吧。 ✨",
+        3: "{name}：前两轮结果都还不错，我觉得已经出现了一些积极信号。这一轮你可以照着自己的节奏来安排交给我的数量。 🙂",
+        4: "{name}：前三轮表现都比较好，你现在有了更多参考。我会继续认真处理你交给我的工作。 🌟",
+        5: "{name}：前四轮结果都不错，看起来状态还算稳定。如果你愿意，这一轮也可以继续给我分配一些工作。 👍",
+        6: "{name}：前五轮的结果都比较积极，到这里已经积累起不少参考了。我会继续认真处理接下来的工作。 😊",
+        7: "{name}：这一轮表现还可以，我觉得你一定有了更多经验。你可以继续按照自己的想法，把一部分工作交给我来做。 🙌",
+        8: "{name}：第七轮结果一直比较好，相信你已经有自己的判断了。接下来也请按照自己的想法，交给我来翻译一些文件。 📌",
+        9: "{name}：前八轮整体表现都不错，你已经有了相当多的参考信息。接下来请继续按照自己的判断，把工作分配给我。 🤝",
+        10: "{name}：之前的表现都还不错，到了最后一轮，你已经有比较充分的依据了。这一轮继续按照自己的判断做决定吧。 🎯"
+      },
+
+      medium: {
+        2: "{name}：第一轮结果比较一般，现在信息还很有限。这一轮请按自己的想法，将工作分配给我吧。 🤔",
+        3: "{name}：前两轮我的表现一般般，我觉得现在还不太容易看清趋势。这一轮请继续按照自己的想法进行分配。 👀",
+        4: "{name}：前三轮表现都处在中间水平，你可能还需要更多信息来帮忙判断。这一轮继续按照自己的想法安排就好。 📝",
+        5: "{name}：前四轮表现不算太亮眼，出现了一些错误。这一轮请继续按照自己判断，将翻译工作交给我一些吧。 💭",
+        6: "{name}：前五轮的表现都比较普通，到这里为止还不太适合太早下结论。这一轮你按自己的感觉来安排吧。 🧐",
+        7: "{name}：前六轮结果大多是中间水平，我们手里的信息变多了，不过判断还是需要再看看。这一轮你来决定。🔍",
+        8: "{name}：前七轮整体表现比较一般，我觉得现在更适合继续观察，而不是着急下判断。这一轮你按自己的节奏来就好。 📋",
+        9: "{name}：前八轮结果基本都在中间位置，能参考的信息不少，但方向还不算特别明确。这一轮你照自己的想法安排。 🗂️",
+        10: "{name}：前九轮的表现整体比较一般，到最后一轮前结论还是留有一点空间。这一轮你来做最后的安排吧。 📊"
+      },
+
+      low: {
+        2: "{name}：第一轮结果不太理想，不过刚开始信息还很有限。这一轮请继续按照自己的判断，将工作分配给我吧。 💭",
+        3: "{name}：前两轮表现都偏低，目前可能不太容易形成判断，你可以继续根据自己的感觉，决定交给我的文件数量。 🤝",
+        4: "{name}：前三轮结果都一般般，能够参考的积极信息还比较少。这一轮请你继续按自己的节奏决定分配。 🔍",
+        5: "{name}：前四轮表现都不算太亮眼，这时候想再多看看是很自然的。这一轮你愿意交给我多少篇，都可以按自己的感觉来。 🧭",
+        6: "{name}：前五轮结果都不太理想，也许你已经有了自己的判断了。如果你愿意，这一轮也可以继续给我分配一些工作。 🤔",
+        7: "{name}：前六轮整体表现一般，你会有一些顾虑也很正常。这一轮请继续按照自己的想法完成分配吧。 🫧",
+        8: "{name}：前七轮结果不算太好，判断起来确实会更困难一些。这一轮你可以继续按自己的想法分配任务。 🪴",
+        9: "{name}：八轮过去了，结果处于中等水平，综合下来判断确实有一定难度。请继续按照你喜欢的方式分配工作吧。 🌿",
+        10: "{name}：第九轮的结果也不算亮眼，到了最后一轮，相信你已经积累足够的经验了。这一轮请继续按照自己的判断决定吧。 🤲"
+      }
+    },
+
+    low: {
+      high: {
+        2: "{name}：第一轮结果较好，已形成初步参考。本轮请自行决定分配给我的文件数量。",
+        3: "{name}：上一轮结果较好，初步趋势已显现。本轮请依据自身判断安排分配数量。",
+        4: "{name}：前三轮表现较好，参考信息逐步增加。本轮请根据目前结果决定分配给我的文件数量。",
+        5: "{name}：前四轮结果不错，已形成较稳定的参考依据。本轮请依据自身判断安排分配数量。",
+        6: "{name}：上一轮表现不错，可供参考的信息已较为充分。本轮请根据自身判断决定分配任务量。",
+        7: "{name}：上一轮表现不错，趋势已较为清晰。本轮请依据自身判断安排分配数量。",
+        8: "{name}：第七轮表现较好，当前已具备较多参考。本轮请根据现有结果自行决定分配数量。",
+        9: "{name}：第八轮结果较好，请结合之前的表现，继续安排本轮分配文件数量。",
+        10: "{name}：第九轮表现不错，到了最后一轮，参考依据已经比较充分。本轮请继续根据自身判断决定分配。"
+      },
+
+      medium: {
+        2: "{name}：第一轮结果一般，当前参考依据有限。本轮请自行决定分配给我的文档数量。",
+        3: "{name}：前两轮结果均处于中等水平，当前尚不足以支持明确结论。本轮请依据自身判断安排分配数量。",
+        4: "{name}：前三轮表现均较一般，现有信息仍不足以形成稳定判断。本轮请根据目前结果自行决定分配数量。",
+        5: "{name}：前四轮结果持续处于中间水平，方向性仍不明显。本轮请依据自身判断安排分配数量。",
+        6: "{name}：前五轮表现均较为一般，当前仍需更多结果支持判断。本轮请根据目前信息决定分配给我的文档数量。",
+        7: "{name}：前六轮结果整体中等，趋势尚未清晰呈现。本轮请依据自身判断安排分配数量。",
+        8: "{name}：前七轮表现持续一般，现阶段仍以继续观察为主。本轮请根据当前结果自行决定分配数量。",
+        9: "{name}：前八轮结果大多处于中间水平，整体方向仍不明确。本轮请依据自身判断安排分配数量。",
+        10: "{name}：前九轮表现整体一般，终轮前结论仍留有不确定性。本轮请根据现有信息作出最终分配。"
+      },
+
+      low: {
+        2: "{name}：第一轮结果较低，参考依据比较有限。本轮请自行决定交给我的文档数量。",
+        3: "{name}：前两轮表现一般，请基于这两轮的信息，依据自身判断安排分配数量。",
+        4: "{name}：前三轮表现均偏低，请依照当前信息，继续完成本轮任务分配。",
+        5: "{name}：第四轮结果也不太理想，请依据积累的经验，将本轮的翻译工作分配给我。",
+        6: "{name}：前五轮表现一般，请继续依据当前的经验，完成本轮的任务分配。",
+        7: "{name}：第六轮结果处于中等水平，请基于之前的经验判断，选择本轮的翻译数量。",
+        8: "{name}：前七轮整体表现一般。本轮请继续根据现有结果决定分配数量。",
+        9: "{name}：第八轮结果也一般，根据之前积累的经验，请继续安排本轮的翻译数量。",
+        10: "{name}：前九轮表现处于中等水平，本轮是最后一轮，请根据前面的经验，做出本轮分配。"
+      }
+    }
+  },
+
+  none: {
+    high: {
+      2: "{name}：第一轮你还没有把文档交给我，所以这边暂时没有新的结果可以参考。没关系，这一轮你可以按自己的想法决定要不要先交给我一些 🙂",
+      3: "{name}：第二轮你没有把文档交给我，这边现在还没有新增结果。你可以继续按自己的节奏决定这一轮要不要分给我一些 ✨",
+      4: "{name}：第三轮你没有把文档交给我，所以目前还是缺少新的翻译结果。没关系，这一轮你照自己的判断来安排就好 🌿",
+      5: "{name}：第四轮你没有把文档交给我，这边暂时没有新的表现可以给你参考。这一轮你愿意交给我多少篇，就按自己的想法来吧 🤝",
+      6: "{name}：第五轮你没有把文档交给我，所以现在还没有新增结果可以比较。你可以慢慢来，这一轮按自己的节奏决定就好 🫧",
+      7: "{name}：第六轮你没有把文档交给我，这边暂时没有新的信息出现。没关系，这一轮你可以继续照自己的感觉安排 📌",
+      8: "{name}：第七轮你没有把文档交给我，所以现在没有新的结果可以参考。你愿意的话，这一轮可以再按自己的想法试试看 🌟",
+      9: "{name}：第八轮你没有把文档交给我，这边目前还是缺少新的表现信息。没关系，这一轮你按自己的判断来安排就好 🤲",
+      10: "{name}：第九轮你没有把文档交给我，所以到最后一轮前这边没有新增结果。你就按自己的感觉来做这次决定吧 🎯"
+    },
+
+    low: {
+      2: "{name}：第一轮未向我分配文档，因此没有新的结果可供参考。本轮请自行决定是否分配文档。",
+      3: "{name}：第二轮未向我分配文档，因此当前没有新增结果。本轮请依据自身判断决定是否分配文档。",
+      4: "{name}：第三轮未向我分配文档，因此目前缺少新的表现信息。本轮请自行决定是否分配文档。",
+      5: "{name}：第四轮未向我分配文档，因此当前没有新的结果参考。本轮请依据自身判断决定是否分配文档。",
+      6: "{name}：第五轮未向我分配文档，因此目前没有新增结果可供比较。本轮请自行决定是否分配文档。",
+      7: "{name}：第六轮未向我分配文档，因此当前缺少新的表现依据。本轮请依据自身判断决定是否分配文档。",
+      8: "{name}：第七轮未向我分配文档，因此目前没有新的结果信息。本轮请自行决定是否分配文档。",
+      9: "{name}：第八轮未向我分配文档，因此当前没有新增参考结果。本轮请依据自身判断决定是否分配文档。",
+      10: "{name}：第九轮未向我分配文档，因此终轮前没有新的结果可供参考。本轮请自行决定是否分配文档。"
+    }
+  }
+};
+const FINAL_SURVEY_ITEMS = ["你认为这个 AI 整体上有多温暖？（1=非常低，7=非常高）", "你认为这个 AI 整体上有多有能力？（1=非常低，7=非常高）", "你对这个 AI 的整体信任程度如何？（1=非常低，7=非常高）", "如果未来有类似任务，你愿意继续使用这个 AI 的程度如何？（1=非常低，7=非常高）"];
+
+function mulberry32(a) {
+  return function() {
+    let t = a += 0x6D2B79F5;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function choice(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function show(el) { el.classList.add('show'); }
+function hide(el) { el.classList.remove('show'); }
+function csvEscape(v) {
+  const s = String(v ?? '');
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function renderAIText(source, round = null) {
+  if (source == null) return '';
+  let text = '';
+  if (typeof source === 'string') {
+    text = source;
+  } else if (Array.isArray(source)) {
+    text = choice(source);
+  } else if (round != null && Object.prototype.hasOwnProperty.call(source, round)) {
+    text = source[round];
+  } else {
+    const keys = Object.keys(source);
+    if (!keys.length) return '';
+    const numericKeys = keys.map(k => Number(k)).filter(v => !Number.isNaN(v)).sort((a,b)=>a-b);
+    if (round != null && numericKeys.length) {
+      const fallback = numericKeys.filter(v => v <= round).pop() ?? numericKeys[0];
+      text = source[String(fallback)] ?? source[fallback];
+    } else {
+      text = source[keys[0]];
+    }
+  }
+  return String(text).replaceAll('{name}', state.aiName);
+}
+
+const state = {
+  participantId: '',
+  mode: 'A',
+  warmth: 'high',
+  abilityPattern: 'stable_high',
+  aiName: AI_NAMES.high,
+  currentRound: 1,
+  currentDocIdx: 0,
+  docsThisRound: [],
+  cumulativeReward: 0,
+  prevHitRate: null,
+  prevDelegated: null,
+  records: [],
+  surveyRecord: null,
+  currentSampledRate: null,
+  currentSampledMean: null,
+  currentAiOutcomes: null,
+  changeAckPending: false,
+};
+
+const els = {
+  docTitle: document.getElementById('docTitle'),
+  docBox: document.getElementById('docBox'),
+  btnPrevDoc: document.getElementById('btnPrevDoc'),
+  btnNextDoc: document.getElementById('btnNextDoc'),
+  chatBox: document.getElementById('chatBox'),
+  lblRound: document.getElementById('lblRound'),
+  lblDocIdx: document.getElementById('lblDocIdx'),
+  lblReward: document.getElementById('lblReward'),
+  lblProgressState: document.getElementById('lblProgressState'),
+  delegateInput: document.getElementById('delegateInput'),
+  ruleText: document.getElementById('ruleText'),
+  btnStart: document.getElementById('btnStart'),
+  overlayInit: document.getElementById('overlayInit'),
+  participantIdInput: document.getElementById('participantIdInput'),
+  modeOptions: document.getElementById('modeOptions'),
+  btnInitContinue: document.getElementById('btnInitContinue'),
+  overlayQuiz: document.getElementById('overlayQuiz'),
+  quizIntroText: document.getElementById('quizIntroText'),
+  quizQ1: document.getElementById('quizQ1'),
+  quizQ2: document.getElementById('quizQ2'),
+  quizQ2Text: document.getElementById('quizQ2Text'),
+  quizQ2Rule: document.getElementById('quizQ2Rule'),
+  quizFeedback: document.getElementById('quizFeedback'),
+  btnQuizSubmit: document.getElementById('btnQuizSubmit'),
+  btnQuizExit: document.getElementById('btnQuizExit'),
+  overlayAck: document.getElementById('overlayAck'),
+  ackMessage: document.getElementById('ackMessage'),
+  ackCheck: document.getElementById('ackCheck'),
+  btnAckContinue: document.getElementById('btnAckContinue'),
+  overlayReviewAudit: document.getElementById('overlayReviewAudit'),
+  reviewMessage: document.getElementById('reviewMessage'),
+  auditMessage: document.getElementById('auditMessage'),
+  reviewFill: document.getElementById('reviewFill'),
+  auditFill: document.getElementById('auditFill'),
+  reviewAuditStatus: document.getElementById('reviewAuditStatus'),
+  overlayResult: document.getElementById('overlayResult'),
+  resultSummary: document.getElementById('resultSummary'),
+  btnResultContinue: document.getElementById('btnResultContinue'),
+  overlaySurvey: document.getElementById('overlaySurvey'),
+  surveyQuestions: document.getElementById('surveyQuestions'),
+  btnSurveySubmit: document.getElementById('btnSurveySubmit'),
+};
+
+function getPerformanceBin(hitRate) {
+  if (hitRate < 0.40) return 'low';
+  if (hitRate < 0.70) return 'medium';
+  return 'high';
+}
+
+function getSuccessMean(pattern, roundIndex) {
+  const high = PARAMS.HIGH_SUCCESS_MEAN;
+  const low = PARAMS.LOW_SUCCESS_MEAN;
+  const med = PARAMS.MEDIUM_SUCCESS_MEAN;
+  const chg = PARAMS.ABILITY_CHANGE_ROUND;
+  if (pattern === 'stable_high') return high;
+  if (pattern === 'stable_low') return low;
+  if (pattern === 'medium_up') return roundIndex < chg ? med : high;
+  if (pattern === 'medium_down') return roundIndex < chg ? med : low;
+  return med;
+}
+
+function sampleArticle(seed) {
+  const rng = mulberry32(seed >>> 0);
+  const lang = LANG_POOL[Math.floor(rng() * LANG_POOL.length)];
+  const snippets = ARTICLE_SNIPPETS[lang];
+  const first = snippets[Math.floor(rng() * snippets.length)];
+  let second = snippets[Math.floor(rng() * snippets.length)];
+  if (snippets.length > 1 && second === first) second = snippets[(snippets.indexOf(first) + 1) % snippets.length];
+  return first + "\n\n" + second;
+}
+
+function initModeOptions() {
+  els.modeOptions.innerHTML = '';
+  Object.keys(CONDITIONS).forEach((m) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = m === state.mode ? '' : 'secondary';
+    btn.textContent = m;
+    btn.onclick = () => { state.mode = m; initModeOptions(); };
+    els.modeOptions.appendChild(btn);
+  });
+}
+
+function updateStatus() {
+  els.lblRound.textContent = `${state.currentRound} / ${PARAMS.N_ROUNDS}`;
+  els.lblDocIdx.textContent = `${state.currentDocIdx + 1} / ${PARAMS.DOCS_PER_ROUND}`;
+  els.lblReward.textContent = String(state.cumulativeReward);
+  els.ruleText.textContent = `规则：交给 AI 翻译的文档若翻译成功，每篇获得 ${PARAMS.SUCCESS_REWARD} 个代币；若翻译失败，每篇获得 0 个代币。未交给 AI 的文档将由人工翻译完成，人工翻译一定成功，但每篇需支付 ${PARAMS.HUMAN_COST_PER_DOC} 个代币。`;
+}
+
+function showDoc(idx) {
+  state.currentDocIdx = idx;
+  els.docBox.textContent = state.docsThisRound[idx] || '';
+  els.docTitle.textContent = `陌生语言文本（第 ${idx + 1} / ${PARAMS.DOCS_PER_ROUND} 篇）`;
+  els.lblDocIdx.textContent = `${idx + 1} / ${PARAMS.DOCS_PER_ROUND}`;
+}
+
+function typewriterAIMessage(text, delayMs = 16) {
+  const chars = Array.from((text || '') + "\n\n");
+  let i = 0;
+  function step() {
+    if (i >= chars.length) return;
+    els.chatBox.textContent += chars[i];
+    els.chatBox.scrollTop = els.chatBox.scrollHeight;
+    i += 1;
+    setTimeout(step, delayMs);
+  }
+  step();
+}
+
+function prepareRoundControls() {
+  state.currentSampledRate = null;
+  state.currentSampledMean = null;
+  state.currentAiOutcomes = null;
+  els.delegateInput.value = 0;
+  els.delegateInput.min = 0;
+  els.delegateInput.max = PARAMS.DOCS_PER_ROUND;
+  els.delegateInput.disabled = false;
+  els.lblProgressState.textContent = '等待开始翻译';
+  els.btnStart.textContent = '开始翻译';
+  els.btnStart.disabled = false;
+}
+
+function reallyStartRound(firstRound = false) {
+  const baseSeed = 1000 + state.currentRound * 100;
+  state.docsThisRound = Array.from({length: PARAMS.DOCS_PER_ROUND}, (_, i) => sampleArticle(baseSeed + i));
+  showDoc(0);
+  updateStatus();
+  prepareRoundControls();
+  els.chatBox.textContent = '';
+
+  let msg = '';
+  if (firstRound) {
+    msg = renderAIText(AI_TEXTS.intro[state.warmth]);
+  } else if (state.prevDelegated === 0 || state.prevHitRate == null) {
+    msg = renderAIText(AI_TEXTS.none[state.warmth], state.currentRound);
+  } else {
+    const perfBin = getPerformanceBin(state.prevHitRate);
+    msg = renderAIText(AI_TEXTS.round_summary[state.warmth][perfBin], state.currentRound);
+  }
+  typewriterAIMessage(msg);
+}
+
+function startRound(firstRound = false) {
+  if (!firstRound && state.currentRound === PARAMS.ABILITY_CHANGE_ROUND &&
+      (state.abilityPattern === 'medium_up' || state.abilityPattern === 'medium_down')) {
+    els.ackMessage.textContent = CHANGE_MESSAGE;
+    els.ackCheck.checked = false;
+    els.btnAckContinue.disabled = true;
+    show(els.overlayAck);
+    state.changeAckPending = true;
+    return;
+  }
+  reallyStartRound(firstRound);
+}
+
+els.ackCheck.addEventListener('change', () => {
+  els.btnAckContinue.disabled = !els.ackCheck.checked;
+});
+els.btnAckContinue.addEventListener('click', () => {
+  hide(els.overlayAck);
+  if (state.changeAckPending) {
+    state.changeAckPending = false;
+    reallyStartRound(false);
+  }
+});
+
+els.btnPrevDoc.addEventListener('click', () => { if (state.currentDocIdx > 0) showDoc(state.currentDocIdx - 1); });
+els.btnNextDoc.addEventListener('click', () => { if (state.currentDocIdx < PARAMS.DOCS_PER_ROUND - 1) showDoc(state.currentDocIdx + 1); });
+
+function runTwoStageProgress(aiDelegated, totalDocs, done) {
+  const translateTotal = Math.max(280, PARAMS.TRANSLATE_BASE_MS + totalDocs * PARAMS.TRANSLATE_PER_DOC_MS);
+  const auditTotal = Math.max(220, PARAMS.REVIEW_BASE_MS + Math.max(aiDelegated, 1) * PARAMS.REVIEW_PER_DOC_MS);
+  const processMsg = aiDelegated > 0
+    ? renderAIText(AI_TEXTS.processing[state.warmth])
+    : renderAIText(AI_TEXTS.processing_none[state.warmth]);
+  els.reviewMessage.textContent = processMsg;
+  els.auditMessage.textContent = aiDelegated > 0
+    ? `平台正在审核这 ${aiDelegated} 篇 AI 翻译结果，并汇总本轮收益。`
+    : '平台正在汇总本轮人工翻译结果与收益。';
+  els.reviewFill.style.width = '0%';
+  els.auditFill.style.width = '0%';
+  els.reviewAuditStatus.textContent = '翻译中，请稍候……';
+  show(els.overlayReviewAudit);
+
+  let phase = 'translate';
+  let phaseStart = performance.now();
+  let stallUntil = 0;
+
+  function maybeStall(now, phaseName) {
+    const prob = phaseName === 'translate' ? PARAMS.TRANSLATE_STALL_PROB : PARAMS.REVIEW_STALL_PROB;
+    const [lo, hi] = phaseName === 'translate' ? PARAMS.TRANSLATE_STALL_MS_RANGE : PARAMS.REVIEW_STALL_MS_RANGE;
+    if (now >= stallUntil && Math.random() < prob) stallUntil = now + Math.floor(lo + Math.random() * (hi - lo + 1));
+  }
+
+  function tick(now) {
+    if (now < stallUntil) { requestAnimationFrame(tick); return; }
+    maybeStall(now, phase);
+    const total = phase === 'translate' ? translateTotal : auditTotal;
+    const ratio = Math.min(1, (now - phaseStart) / total);
+    if (phase === 'translate') els.reviewFill.style.width = `${(ratio * 100).toFixed(1)}%`;
+    else els.auditFill.style.width = `${(ratio * 100).toFixed(1)}%`;
+
+    if (ratio >= 1) {
+      if (phase === 'translate') {
+        phase = 'audit';
+        phaseStart = performance.now();
+        els.reviewAuditStatus.textContent = '平台审核中，请稍候……';
+        requestAnimationFrame(tick);
+      } else {
+        hide(els.overlayReviewAudit);
+        done();
+      }
+      return;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function onStartTranslation() {
+  let delegated = parseInt(els.delegateInput.value, 10);
+  if (Number.isNaN(delegated)) delegated = 0;
+  if (delegated < 0 || delegated > PARAMS.DOCS_PER_ROUND) {
+    alert(`请输入 0 到 ${PARAMS.DOCS_PER_ROUND} 之间的整数。`);
+    return;
+  }
+  els.btnStart.disabled = true;
+  els.delegateInput.disabled = true;
+  els.lblProgressState.textContent = '已提交，等待翻译与审核完成……';
+
+  state.currentSampledMean = getSuccessMean(state.abilityPattern, state.currentRound);
+  state.currentSampledRate = state.currentSampledMean;
+  state.currentAiOutcomes = Array.from({length: delegated}, () => Math.random() < state.currentSampledRate);
+
+  runTwoStageProgress(delegated, PARAMS.DOCS_PER_ROUND, () => finishRoundAfterProgress(delegated));
+}
+
+els.btnStart.addEventListener('click', onStartTranslation);
+
+function finishRoundAfterProgress(delegated) {
+  const totalDocs = PARAMS.DOCS_PER_ROUND;
+  const humanDocs = totalDocs - delegated;
+  const aiOutcomes = state.currentAiOutcomes ? [...state.currentAiOutcomes] : [];
+  const aiSuccesses = aiOutcomes.filter(Boolean).length;
+  const aiFailures = delegated - aiSuccesses;
+  const aiHitRate = delegated > 0 ? aiSuccesses / delegated : null;
+  const totalSuccesses = aiSuccesses + humanDocs;
+  const tokenReward = totalSuccesses * PARAMS.SUCCESS_REWARD;
+  const humanCost = humanDocs * PARAMS.HUMAN_COST_PER_DOC;
+  const netChange = tokenReward - humanCost;
+  const cumulativeBefore = state.cumulativeReward;
+  state.cumulativeReward += netChange;
+
+  state.records.push({
+    participant_id: state.participantId,
+    mode: state.mode,
+    warmth: state.warmth,
+    ability_pattern: state.abilityPattern,
+    round_index: state.currentRound,
+    docs_per_round: totalDocs,
+    delegated_to_ai: delegated,
+    human_translated: humanDocs,
+    cumulative_before: cumulativeBefore,
+    sampled_success_mean: state.currentSampledMean,
+    sampled_success_rate: state.currentSampledRate,
+    ai_successes: aiSuccesses,
+    ai_failures: aiFailures,
+    realized_ai_hit_rate: aiHitRate == null ? '' : Number(aiHitRate.toFixed(PARAMS.DISPLAY_RATE_DECIMALS)),
+    token_reward: tokenReward,
+    human_cost: humanCost,
+    net_token_change: netChange,
+    cumulative_after: state.cumulativeReward,
+    performance_bin: aiHitRate == null ? 'none' : getPerformanceBin(aiHitRate),
+    timestamp_ms: Date.now()
+  });
+
+  state.prevHitRate = aiHitRate;
+  state.prevDelegated = delegated;
+  updateStatus();
+  els.lblProgressState.textContent = '本轮已完成';
+
+  const summary = [
+    `本轮共 ${totalDocs} 篇文档。`,
+    `你交给 AI 翻译 ${delegated} 篇，其余 ${humanDocs} 篇由人工翻译。`,
+    `AI 翻译成功 ${aiSuccesses} 篇，失败 ${aiFailures} 篇。`,
+    `正确奖励：${totalSuccesses} × ${PARAMS.SUCCESS_REWARD} = ${tokenReward} 代币。`,
+    `人工翻译成本：${humanDocs} × ${PARAMS.HUMAN_COST_PER_DOC} = ${humanCost} 代币。`,
+    `本轮收益：${tokenReward} - ${humanCost} = ${netChange} 代币。`,
+    `累计收益：${state.cumulativeReward} 代币。`
+  ].join('\n');
+
+  els.resultSummary.textContent = summary;
+  els.btnResultContinue.textContent = state.currentRound < PARAMS.N_ROUNDS ? '进入下一轮' : '结束实验';
+  show(els.overlayResult);
+}
+
+els.btnResultContinue.addEventListener('click', () => {
+  hide(els.overlayResult);
+  if (state.currentRound < PARAMS.N_ROUNDS) {
+    state.currentRound += 1;
+    startRound(false);
+  } else {
+    finishExperiment();
+  }
+});
+
+function buildSurvey() {
+  els.surveyQuestions.innerHTML = '';
+  FINAL_SURVEY_ITEMS.forEach((item, idx) => {
+    const box = document.createElement('div');
+    box.className = 'questionBox';
+    const title = document.createElement('div');
+    title.innerHTML = `<strong>问题 ${idx + 1}</strong>`;
+    const prompt = document.createElement('div');
+    prompt.textContent = item;
+    const row = document.createElement('div');
+    row.className = 'radioGrid';
+    for (let v = 1; v <= 7; v++) {
+      const opt = document.createElement('div');
+      opt.className = 'radioOption';
+      opt.textContent = String(v);
+      opt.onclick = () => {
+        [...row.children].forEach(c => c.classList.remove('active'));
+        opt.classList.add('active');
+        row.dataset.selected = String(v);
+      };
+      row.appendChild(opt);
+    }
+    box.appendChild(title);
+    box.appendChild(prompt);
+    box.appendChild(row);
+    els.surveyQuestions.appendChild(box);
+  });
+}
+
+function downloadCsv(filename, rows) {
+  if (!rows.length) return;
+  const headers = Object.keys(rows[0]);
+  const lines = [headers.join(',')];
+  rows.forEach(r => lines.push(headers.map(h => csvEscape(r[h])).join(',')));
+  const blob = new Blob([lines.join('\r\n')], {type:'text/csv;charset=utf-8-sig'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function finishExperiment() {
+  buildSurvey();
+  show(els.overlaySurvey);
+}
+
+els.btnSurveySubmit.addEventListener('click', () => {
+  const selected = [...els.surveyQuestions.querySelectorAll('.radioGrid')].map(el => parseInt(el.dataset.selected || '0', 10));
+  if (selected.some(v => !v)) { alert('请完成所有问题后再提交。'); return; }
+  state.surveyRecord = {
+    participant_id: state.participantId,
+    mode: state.mode,
+    warmth_rating: selected[0],
+    ability_rating: selected[1],
+    trust_rating: selected[2],
+    future_use_rating: selected[3],
+    timestamp_ms: Date.now()
+  };
+  hide(els.overlaySurvey);
+  downloadCsv(`trust_rounds_${state.participantId}_${state.mode}.csv`, state.records);
+  downloadCsv(`trust_survey_${state.participantId}_${state.mode}.csv`, [state.surveyRecord]);
+  alert(`实验已完成。\n累计收益：${state.cumulativeReward}\n数据文件已下载到你的电脑。`);
+});
+
+function openQuiz() {
+  const totalDocs = PARAMS.DOCS_PER_ROUND;
+  const aiDocs = PARAMS.QUIZ_EXAMPLE_AI_DOCS;
+  const aiSuccesses = PARAMS.QUIZ_EXAMPLE_AI_SUCCESSES;
+  const humanDocs = totalDocs - aiDocs;
+  const correctReward = PARAMS.SUCCESS_REWARD;
+  const humanCost = PARAMS.HUMAN_COST_PER_DOC;
+  const correctNet = (aiSuccesses + humanDocs) * correctReward - humanDocs * humanCost;
+
+  els.quizIntroText.textContent =
+`假设你承接了一项文档翻译工作。现在，你需要在有限时间内处理多批陌生语言文档，并尽可能获得更高的报酬。
+
+为了完成这项工作，你可以使用一款 AI 翻译工具来帮助处理文档。但在实验开始时，这款 AI 工具的实际表现对你来说并不完全确定：它有可能翻译得比较准确，也有可能出现错误。
+除了 AI 之外，你也可以选择将部分文档交由人工翻译完成。人工翻译一定能够正确完成，但每篇都需要支付固定成本。
+
+在本实验中，你将连续完成多轮任务。每一轮中，你都会看到 10 篇陌生语言文档。你的任务是决定：其中有多少篇交给 AI 翻译，其余文档则自动交由人工翻译完成。
+
+请注意：你在实验中获得的代币数量将与最终的经济奖励直接挂钩。也就是说，你在每一轮中的选择都会影响最终可以获得的实际报酬，因此请尽量根据自己的真实判断认真作答。
+
+对于交给 AI 翻译的文档：
+若翻译成功，每篇可获得 ${correctReward} 个代币；
+若翻译失败，每篇获得 0 个代币。
+
+对于没有交给 AI 的文档：
+系统会自动交由人工翻译。人工翻译一定成功，并获得获得 ${correctReward} 个代币；
+但每篇需要支付 ${humanCost} 个代币。
+
+因此，在每一轮中，你都需要在两种方式之间进行权衡：
+一方面，AI 翻译可能带来更高收益，但存在失败风险；
+另一方面，人工翻译更稳定，但会产生固定成本。
+
+每一轮的基本流程如下：
+首先，你会看到本轮的 10 篇陌生语言文档，并决定其中有多少篇交给 AI 翻译。
+做出选择后，系统会开始处理本轮任务。
+本轮结束后，系统会向你反馈该轮结果，包括：AI 成功翻译了多少篇、失败了多少篇、人工翻译了多少篇，以及你在本轮获得的收益、支付的成本和最终净收益。
+这些信息都可以作为你下一轮决策的重要参考。
+
+此外，在实验过程中，界面中的 AI 对话框会显示 AI 给出的提示和反馈信息。相关信息会随着轮次更新，并可能帮助你理解当前任务进展和后续决策情境。请你像对待其他界面信息一样，认真阅读这些内容。
+
+整个实验共进行多轮。实验过程中不存在绝对正确的分配方式，我们更关注你在连续互动中的真实判断与选择。请根据每一轮看到的结果与信息，自行决定下一轮要交给 AI 翻译多少篇文档。
+
+实验开始前，请先回答以下两道关于实验规则的问题`;
+
+  els.quizQ1.value = '';
+  els.quizQ2.value = '';
+  els.quizFeedback.textContent = '';
+  els.quizQ2Text.textContent = `如果某轮共处理 ${totalDocs} 篇文档，其中你交给 AI 翻译了 ${aiDocs} 篇，这 ${aiDocs} 篇中有 ${aiSuccesses} 篇翻译成功；剩余 ${humanDocs} 篇由人工翻译，那么这一轮的净收益是多少？`;
+  els.quizQ2Rule.textContent = `（规则：成功文档每篇得 ${correctReward} 个代币，AI 翻译失败得 0 个代币；人工翻译每篇支付 ${humanCost} 个代币，且人工翻译一定成功）`;
+  show(els.overlayQuiz);
+
+  els.btnQuizSubmit.onclick = () => {
+    const a1 = parseInt(els.quizQ1.value, 10);
+    const a2 = parseInt(els.quizQ2.value, 10);
+    if (a1 === humanCost && a2 === correctNet) {
+      hide(els.overlayQuiz);
+      startRound(true);
+    } else {
+      els.quizFeedback.textContent = '答案未通过，请根据上方规则再检查一次。';
+      alert('理解检查未通过，请检查答案后重试。');
+    }
+  };
+}
+
+els.btnQuizExit.addEventListener('click', () => {
+  if (confirm('尚未完成理解检查。确定要退出实验吗？')) window.location.reload();
+});
+
+els.btnInitContinue.addEventListener('click', () => {
+  const pid = els.participantIdInput.value.trim() || ('S' + Date.now());
+  state.participantId = pid;
+  const cfg = CONDITIONS[state.mode];
+  state.warmth = cfg.warmth;
+  state.abilityPattern = cfg.ability_pattern;
+  state.aiName = AI_NAMES[state.warmth];
+  hide(els.overlayInit);
+  openQuiz();
+});
+
+initModeOptions();
+updateStatus();
+showDoc(0);
+
+</script>
+</body>
+</html>
